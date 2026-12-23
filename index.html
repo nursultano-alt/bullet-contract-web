@@ -1,133 +1,76 @@
 <!DOCTYPE html>
-<html lang="en-us">
-  <head>
-    <meta charset="utf-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Unity Web Player | BulletContract_Solo</title>
-    <link rel="shortcut icon" href="TemplateData/favicon.ico">
-    <link rel="stylesheet" href="TemplateData/style.css">
-  </head>
-  <body>
-    <div id="unity-container" class="unity-desktop">
-      <canvas id="unity-canvas" width=1280 height=720 tabindex="-1"></canvas>
-      <div id="unity-loading-bar">
-        <div id="unity-logo"></div>
-        <div id="unity-progress-bar-empty">
-          <div id="unity-progress-bar-full"></div>
-        </div>
-      </div>
-      <div id="unity-warning"> </div>
-      <div id="unity-footer">
-        <div id="unity-logo-title-footer"></div>
-        <div id="unity-fullscreen-button"></div>
-        <div id="unity-build-title">BulletContract_Solo</div>
-      </div>
-    </div>
-    <script>
-      var canvas = document.querySelector("#unity-canvas");
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bullet Contract</title>
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #14163a; }
+    #game { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
+    #unity-canvas { display: block; background: #14163a; outline: none; }
+    #bar { position: absolute; left: 50%; top: 50%; width: 260px; height: 14px; transform: translate(-50%, -50%); border: 3px solid #0b0c22; border-radius: 10px; background: #fdf1dc; overflow: hidden; }
+    #fill { width: 0; height: 100%; background: #ffc629; }
+    #full { position: absolute; right: 0; bottom: -34px; width: 38px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; }
+    #full svg { display: block; margin: auto; }
+    #note { position: absolute; left: 0; bottom: -28px; font: 14px sans-serif; color: #fdf1dc; }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <canvas id="unity-canvas" width="1280" height="720" tabindex="-1"></canvas>
+    <div id="bar"><div id="fill"></div></div>
+    <div id="note"></div>
+    <button id="full" title="На весь экран" aria-label="На весь экран"><svg width="22" height="22" fill="none" stroke="#fdf1dc" stroke-width="3" stroke-linecap="round"><path d="M2 8V2h6M14 2h6v6M20 14v6h-6M8 20H2v-6"/></svg></button>
+  </div>
+  <script>
+    const canvas = document.getElementById("unity-canvas"), el = id => document.getElementById(id);
 
-      // Shows a temporary message banner/ribbon for a few seconds, or
-      // a permanent error message on top of the canvas if type=='error'.
-      // If type=='warning', a yellow highlight color is used.
-      // Modify or remove this function to customize the visually presented
-      // way that non-critical warnings and error messages are presented to the
-      // user.
-      function unityShowBanner(msg, type) {
-        var warningBanner = document.querySelector("#unity-warning");
-        function updateBannerVisibility() {
-          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
-        }
-        var div = document.createElement('div');
-        div.innerHTML = msg;
-        warningBanner.appendChild(div);
-        if (type == 'error') div.style = 'background: red; padding: 10px;';
-        else {
-          if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
-          setTimeout(function() {
-            warningBanner.removeChild(div);
-            updateBannerVisibility();
-          }, 5000);
-        }
-        updateBannerVisibility();
-      }
+    // 16:9 picture as large as the window allows, with a strip below for the full-screen button
+    function fit() {
+      const w = Math.max(320, Math.floor(Math.min(innerWidth, (innerHeight - 38) * 16 / 9)));
+      canvas.style.width = w + "px";
+      canvas.style.height = Math.floor(w * 9 / 16) + "px";
+      el("game").style.top = Math.max(0, Math.floor((innerHeight - 38 - w * 9 / 16) / 2)) + "px";
+    }
+    addEventListener("resize", fit);
+    fit();
 
-      var buildUrl = "Build";
-      var loaderUrl = buildUrl + "/WebDemo.loader.js";
-      var config = {
-        arguments: [],
-        dataUrl: buildUrl + "/WebDemo.data.unityweb",
-        frameworkUrl: buildUrl + "/WebDemo.framework.js.unityweb",
-        codeUrl: buildUrl + "/WebDemo.wasm.unityweb",
-        streamingAssetsUrl: "StreamingAssets",
-        companyName: "BulletContract",
-        productName: "BulletContract_Solo",
-        productVersion: "0.1.0",
-        showBanner: unityShowBanner,
-        // errorHandler: function(err, url, line) {
-        //    alert("error " + err + " occurred at line " + line);
-        //    // Return 'true' if you handled this error and don't want Unity
-        //    // to process it further, 'false' otherwise.
-        //    return true;
-        // },
-      };
+    // For a second after Esc the browser refuses to take the mouse again. Unity's loader shows that refusal to the player
+    // as a crash ("An error occurred running the Unity content"), and the game never learns that it has no mouse.
+    // Here the refusal is silent and the next click asks again, unless the game has let the mouse go (menus).
+    // One request at a time: a second one while the first is on its way makes Unity drop the mouse it has just got.
+    let refused = false, asking = false;
+    const takeMouse = canvas.requestPointerLock;
+    if (takeMouse) canvas.requestPointerLock = function (options) {
+      if (asking || document.pointerLockElement === canvas) return;
+      asking = true;
+      const answer = takeMouse.call(this, options);
+      if (answer && answer.catch) answer.catch(() => { asking = false; refused = true; });
+    };
+    const letMouseGo = document.exitPointerLock;
+    if (letMouseGo) document.exitPointerLock = function () { refused = false; return letMouseGo.call(document); };
+    document.addEventListener("pointerlockchange", () => { asking = false; });
+    document.addEventListener("pointerlockerror", () => { asking = false; refused = true; });
+    canvas.addEventListener("mousedown", () => { if (refused) { refused = false; canvas.requestPointerLock(); } });
 
-      // By default, Unity keeps WebGL canvas render target size matched with
-      // the DOM size of the canvas element (scaled by window.devicePixelRatio)
-      // Set this to false if you want to decouple this synchronization from
-      // happening inside the engine, and you would instead like to size up
-      // the canvas DOM size and WebGL render target sizes yourself.
-      // config.matchWebGLToCanvasSize = false;
-
-      // If you would like all file writes inside Unity Application.persistentDataPath
-      // directory to automatically persist so that the contents are remembered when
-      // the user revisits the site the next time, uncomment the following line:
-      // config.autoSyncPersistentDataPath = true;
-      // This autosyncing is currently not the default behavior to avoid regressing
-      // existing user projects that might rely on the earlier manual
-      // JS_FileSystem_Sync() behavior, but in future Unity version, this will be
-      // expected to change.
-
-      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-        // Mobile device style: fill the whole browser client area with the game canvas:
-
-        var meta = document.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
-        document.getElementsByTagName('head')[0].appendChild(meta);
-        document.querySelector("#unity-container").className = "unity-mobile";
-        canvas.className = "unity-mobile";
-
-        // To lower canvas resolution on mobile devices to gain some
-        // performance, uncomment the following line:
-        // config.devicePixelRatio = 1;
-
-
-      } else {
-        // Desktop style: Render the game canvas in a window that can be maximized to fullscreen:
-        canvas.style.width = "1280px";
-        canvas.style.height = "720px";
-      }
-
-      document.querySelector("#unity-loading-bar").style.display = "block";
-
-      var script = document.createElement("script");
-      script.src = loaderUrl;
-      script.onload = () => {
-        createUnityInstance(canvas, config, (progress) => {
-          document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
-              }).then((unityInstance) => {
-                document.querySelector("#unity-loading-bar").style.display = "none";
-                document.querySelector("#unity-fullscreen-button").onclick = () => {
-                  unityInstance.SetFullscreen(1);
-                };
-
-              }).catch((message) => {
-                alert(message);
-              });
-            };
-
-      document.body.appendChild(script);
-
-    </script>
-  </body>
+    const script = document.createElement("script");
+    script.src = "Build/WebDemo.loader.js";
+    script.onload = () => createUnityInstance(canvas, {
+      dataUrl: "Build/WebDemo.data.unityweb",
+      frameworkUrl: "Build/WebDemo.framework.js.unityweb",
+      codeUrl: "Build/WebDemo.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "BulletContract",
+      productName: "BulletContract_Solo",
+      productVersion: "0.1.0",
+      autoSyncPersistentDataPath: true,
+      showBanner: (text, type) => { if (type === "error") el("note").textContent = text; else console.warn(text); },
+    }, progress => { el("fill").style.width = 100 * progress + "%"; }).then((unityInstance) => {
+      el("bar").style.display = "none";
+      el("full").onclick = () => unityInstance.SetFullscreen(1);
+    }).catch(error => { el("note").textContent = error; });
+    script.onerror = () => { el("note").textContent = "Не удалось загрузить игру. Обнови страницу."; };
+    document.body.appendChild(script);
+  </script>
+</body>
 </html>
